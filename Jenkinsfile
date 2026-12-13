@@ -1,103 +1,44 @@
 
 pipeline {
-    agent any
 
-    environment {
-        DOCKER_REPO = 'jayanthi1406/simple-calculator'
-    }
+    agent any
 
     tools {
         maven 'maven3'
     }
 
     stages {
-        stage('SCM Synchronization') {
+
+        stage('Checkout') {
             steps {
-                echo 'Pulling latest code from GitHub...'
+                echo 'Pulling code from GitHub...'
                 checkout scm
             }
         }
 
-        stage('Static Verification') {
+        stage('Validate') {
             steps {
-                echo 'Checking Maven project...'
+                echo 'Validating Maven project...'
                 bat 'mvn validate'
             }
         }
 
-        stage('Compilation & Automated Testing') {
+        stage('Build') {
             steps {
-                echo 'Building project and running JUnit tests...'
-                bat 'mvn clean package'
+                echo 'Compiling Java application...'
+                bat 'mvn clean compile'
             }
+        }
+
+        stage('Test') {
+            steps {
+                echo 'Running JUnit test cases...'
+                bat 'mvn test'
+            }
+
             post {
                 always {
-                    echo 'Publishing JUnit test results...'
                     junit '**/target/surefire-reports/*.xml'
-                }
-            }
-        }
-
-        stage('SonarQube Analysis') {
-            steps {
-                echo 'Starting SonarQube analysis...'
-                withSonarQubeEnv('SonarQube-Local') {
-                    bat 'mvn sonar:sonar'
-                }
-            }
-        }
-
-        stage('Docker Image Build') {
-            steps {
-                echo 'Building Docker Image...'
-                bat 'docker build -t %DOCKER_REPO%:%BUILD_NUMBER% .'
-            }
-        }
-
-        stage('Docker Image Tag') {
-            steps {
-                echo 'Tagging Docker Image...'
-                bat 'docker tag %DOCKER_REPO%:%BUILD_NUMBER% %DOCKER_REPO%:latest'
-            }
-        }
-
-        stage('Push to Docker Hub') {
-            steps {
-                withCredentials([
-                    usernamePassword(
-                        credentialsId: 'dockerhub-credentials',
-                        usernameVariable: 'DOCKER_USERNAME',
-                        passwordVariable: 'DOCKER_PASSWORD'
-                    )
-                ]) {
-                    bat '''
-                        @echo off
-                        powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$env:DOCKER_PASSWORD | docker login --username $env:DOCKER_USERNAME --password-stdin; exit $LASTEXITCODE"
-
-                        if errorlevel 1 exit /b 1
-
-                        echo.
-                        echo Pushing build-number image...
-                        docker push %DOCKER_REPO%:%BUILD_NUMBER%
-
-                        if errorlevel 1 (
-                            docker logout
-                            exit /b 1
-                        )
-
-                        echo.
-                        echo Pushing latest image...
-                        docker push %DOCKER_REPO%:latest
-
-                        if errorlevel 1 (
-                            docker logout
-                            exit /b 1
-                        )
-
-                        echo Both images pushed successfully!
-                        docker logout
-                        exit /b 0
-                    '''
                 }
             }
         }
@@ -105,12 +46,11 @@ pipeline {
 
     post {
         success {
-            echo 'CI Pipeline, SonarQube analysis and Docker deployment completed successfully!'
+            echo 'Build and testing completed successfully!'
         }
+
         failure {
-            echo 'Pipeline failed. Check the console output.'
+            echo 'Pipeline failed. Check console output.'
         }
     }
 }
-
-// Testing GitHub webhook integration
